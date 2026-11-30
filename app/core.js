@@ -20,7 +20,9 @@ if (PFX === 'dg.') {
 }
 
 export const settings = Object.assign(
-  { use: 'vilt', lang: null, targetVilt: 40, targetDays: 28, restBy: 'days', smiley: false, pendingSync: false,
+  { use: 'vilt', lang: null, targetVilt: 40, targetDays: 28, restBy: 'days', smiley: false,
+    pendingSync: false,   // måler-ID (for eksempel '4AF2') med endringer som venter, ellers false (gjennomgang V3)
+   
     fcOn: false, fcLat: null, fcLon: null, fcPlace: null },
   store.get('settings', {}),
 );
@@ -58,6 +60,9 @@ export function applyTexts() {
   for (const el of document.querySelectorAll('[data-t-label]')) el.setAttribute('aria-label', t(el.dataset.tLabel));
   for (const el of document.querySelectorAll('[data-t-ph]')) el.setAttribute('placeholder', t(el.dataset.tPh));
 }
+
+// Feilmelding på valgt språk: feil med tekstnøkkel (keyedError i protocol.js) oversettes (gjennomgang M15)
+export function errText(e) { return e && e.tkey ? t(e.tkey, e.vars) : (e && e.message) || String(e); }
 
 export function log(msg) {
   const el = $('log');

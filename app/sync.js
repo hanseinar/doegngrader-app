@@ -9,7 +9,7 @@ import { $, devInfo, fmt, fmtDay, log, setDevInfo, settings, state, store, t } f
 const QKEY = 'sync.q';
 const BATCH = 2000;
 let flushing = false;
-let noteTimer = 0, nameTimer = 0;
+let nameTimer = 0;
 
 const base = (serial) => { const c = LIC.config(); return c ? `${c.server}/api/v1/data/${serial}` : null; };
 const kode = (serial) => serial.slice(-4);
@@ -17,17 +17,24 @@ export const syncOn = () => !!(LIC.config() && state.serial && !state.demo);
 
 // ---------- kø ----------
 function queue() { return store.get(QKEY, []); }
-function enqueue(serial, path, body, key) {
+function enqueue(serial, path, body, key, upto) {
   let q = queue();
   if (key) q = q.filter((x) => x.key !== `${serial}:${key}`);   // bare siste versjon av navn og notat
-  q.push({ serial, path, body, key: key ? `${serial}:${key}` : null });
+  q.push({ serial, path, body, key: key ? `${serial}:${key}` : null, upto: upto ?? null });
   store.set(QKEY, q);
   flush();
+}
+
+// Historikk er lastet opp til og med denne timen når serveren har svart 200 (gjennomgang V4)
+function ackHistory(serial, upto) {
+  const k = 'dev.' + serial.slice(-4), d = store.get(k, {});
+  if ((d.syncedHour ?? -1) < upto) store.set(k, Object.assign(d, { syncedHour: upto }));
 }
 
 export async function flush() {
   if (flushing || !navigator.onLine) return;
   flushing = true;
+  const held = [];                                 // svart 402: legges tilbake i køen etterpå
   try {
     let q = queue();
     while (q.length) {
@@ -39,11 +46,21 @@ export async function flush() {
           body: JSON.stringify({ kode: kode(it.serial), ...it.body }) });
       } catch (e) { break; }                       // uten nett: prøv igjen senere
       if (res.status === 429 || res.status >= 500) break;
-      if (!res.ok) log(`Lagring på serveren avvist (${res.status}) ${it.path}`);
-      q = queue().slice(1);                        // sendt eller avvist for godt
+      q = queue();
+      const done = q.shift();
+      if (res.status === 402) {
+        // uten tilgang akkurat nå (abonnementet gikk ut mens køen ventet): prøv igjen senere (gjennomgang V4)
+        log(`Lagring venter på abonnement (402) ${it.path}`);
+        held.push(done);
+      } else if (res.ok) {
+        if (it.upto !== null && it.upto !== undefined) ackHistory(it.serial, it.upto);
+      } else log(`Lagring på serveren avvist (${res.status}) ${it.path}`);
       store.set(QKEY, q);
     }
-  } finally { flushing = false; }
+  } finally {
+    if (held.length) store.set(QKEY, queue().concat(held));
+    flushing = false;
+  }
 }
 window.addEventListener('online', () => flush());
 
@@ -115,8 +132,12 @@ export function pushAfterHistory() {
   if (state.histInfo && state.histInfo.next - 1 < done) done = -1;
   const rows = state.history.filter((r) => r.hour > done).map((r) => [r.hour, isoHour(r.time),
     r.tempC === null ? null : Math.round(r.tempC * 10), r.rh === null ? null : r.rh, r.flags & 127]);
-  for (let i = 0; i < rows.length; i += BATCH) enqueue(serial, '/historikk', { rows: rows.slice(i, i + BATCH) });
-  if (rows.length) setDevInfo({ syncedHour: rows[rows.length - 1][0] });
+  // Historikk for denne måleren som ennå ikke er kvittert, erstattes av den nye (som starter ved siste kvittering)
+  store.set(QKEY, queue().filter((x) => !(x.serial === serial && x.path === '/historikk')));
+  for (let i = 0; i < rows.length; i += BATCH) {
+    const part = rows.slice(i, i + BATCH);
+    enqueue(serial, '/historikk', { rows: part }, null, part[part.length - 1][0]);
+  }
   const p = currentPeriodBody();
   if (p) enqueue(serial, '/periode', p, `periode${p.period}`);
 }
@@ -129,17 +150,19 @@ function curPeriodData() {
 
 function num(id) { const v = parseFloat($(id).value.replace(',', '.')); return Number.isFinite(v) && v >= 0 ? v : null; }
 
-function noteChanged() {
-  if (!syncOn() || !state.status) return;
+// Bare feltet som er endret, sendes; serveren beholder de andre (gjennomgang V5).
+const NOTE_FIELDS = { 'per-note': 'note', 'per-win': 'weight_in', 'per-wout': 'weight_out' };
+const noteTimers = {};
+function noteChanged(ev) {
+  if (!syncOn() || !state.status || !state.server) return;   // feltene vises bare når serverdata er hentet
   const serial = state.serial, period = state.status.period;
-  const body = { period, note: $('per-note').value, weight_in: num('per-win'), weight_out: num('per-wout') };
-  if (state.server) {
-    const p = curPeriodData();
-    if (p) Object.assign(p, body); else (state.server.periods = state.server.periods || []).unshift({ ...body, ended: false });
-  }
+  const id = ev.target.id, field = NOTE_FIELDS[id];
+  const value = field === 'note' ? $(id).value : num(id);
+  const p = curPeriodData();
+  if (p) p[field] = value; else (state.server.periods = state.server.periods || []).unshift({ period, [field]: value, ended: false });
   renderShrink();
-  clearTimeout(noteTimer);
-  noteTimer = setTimeout(() => enqueue(serial, '/notat', body, `notat${period}`), 800);
+  clearTimeout(noteTimers[id]);
+  noteTimers[id] = setTimeout(() => enqueue(serial, '/notat', { period, [field]: value }, `notat${period}:${field}`), 800);
 }
 
 function shrinkText(win, wout) {
@@ -155,7 +178,7 @@ export function initSync() {
 
 // Notatfeltene og lista over tidligere perioder (under «Perioden» i menyen)
 export function renderPeriods() {
-  const on = syncOn() && !state.locked && state.status;
+  const on = syncOn() && !state.locked && state.status && !!state.server;   // gjennomgang V5
   $('per-store').hidden = !on;
   if (!on) return;
   const p = curPeriodData();

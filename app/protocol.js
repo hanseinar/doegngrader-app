@@ -212,6 +212,10 @@ export const OTA_RESULTS = [
   'tidsavbrudd', 'tilkoblingen falt ut', 'ikke støttet', 'logikkfeil',
 ];
 
+// Feil med tekstnøkkel (i18n.js), så appen kan vise dem på valgt språk (gjennomgang M15).
+// Meldingen på norsk står igjen for logg og tester.
+export function keyedError(key, nb, vars) { return Object.assign(new Error(nb), { tkey: key, vars: vars || {} }); }
+
 // CRC-16 som Telinks crc16() (polynom 0xA001, start 0xFFFF)
 export function crc16(bytes) {
   let crc = 0xffff;
@@ -244,15 +248,15 @@ export function crc32(bytes) {
 export function validateFirmware(bytes) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  if (b.length < 64) throw new Error('Fila er for liten');
-  if (String.fromCharCode(b[8], b[9], b[10], b[11]) !== 'KNLT') throw new Error('Ikke Telink-firmware (mangler KNLT)');
-  if (b[6] !== 0x5d || b[7] !== 0x02) throw new Error('Mangler OTA-merke. Bruk fila fra firmware/bin');
+  if (b.length < 64) throw keyedError('fw.small', 'Fila er for liten');
+  if (String.fromCharCode(b[8], b[9], b[10], b[11]) !== 'KNLT') throw keyedError('fw.knlt', 'Ikke Telink-firmware (mangler KNLT)');
+  if (b[6] !== 0x5d || b[7] !== 0x02) throw keyedError('fw.mark', 'Mangler OTA-merke. Bruk fila fra firmware/bin');
   const size = v.getUint32(0x18, true);
-  if (size !== b.length) throw new Error(`Størrelsen i fila (${size}) stemmer ikke med fillengden (${b.length})`);
-  if (b.length > OTA_MAX_SIZE) throw new Error(`Fila er for stor (${b.length} byte, maks ${OTA_MAX_SIZE})`);
+  if (size !== b.length) throw keyedError('fw.size', `Størrelsen i fila (${size}) stemmer ikke med fillengden (${b.length})`, { size, len: b.length });
+  if (b.length > OTA_MAX_SIZE) throw keyedError('fw.big', `Fila er for stor (${b.length} byte, maks ${OTA_MAX_SIZE})`, { len: b.length, max: OTA_MAX_SIZE });
   const want = v.getUint32(b.length - 4, true);
   const got = (crc32(b.subarray(0, b.length - 4)) ^ 0xffffffff) >>> 0;
-  if (want !== got) throw new Error('CRC stemmer ikke, fila er skadet');
+  if (want !== got) throw keyedError('fw.crc', 'CRC stemmer ikke, fila er skadet');
   return { size: b.length, packets: Math.ceil(b.length / 16) };
 }
 
@@ -287,7 +291,7 @@ export function parseOtaNotify(buf) {
   const v = view(buf);
   if (v.byteLength >= 3 && v.getUint16(0, true) === 0xff06) {
     const code = v.getUint8(2);
-    return { type: 'result', code, text: OTA_RESULTS[code] ?? `kode ${code}` };
+    return { type: 'result', code, text: OTA_RESULTS[code] ?? `kode ${code}`, key: `ota.r${code < OTA_RESULTS.length ? code : 'x'}` };
   }
   return { type: 'other', hex: hex(buf) };
 }

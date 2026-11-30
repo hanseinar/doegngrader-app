@@ -2,9 +2,9 @@
 // Del av appen (app.js). Delt ut fra app.js 2026-11-22, funksjonene er uendret.
 import * as P from './protocol.js';
 import * as L from './logic.js';
-import { $, connected, devInfo, log, setDevInfo, state, store, t, withTimeout } from './core.js';
+import { $, connected, devInfo, errText, log, setDevInfo, state, store, t, withTimeout } from './core.js';
 import { demoConnect } from './demo.js';
-import { fetchHistory } from './history.js';
+import { cancelHistory, fetchHistory } from './history.js';
 import { updateOtaButton } from './ota.js';
 import { pollSettings, syncSettingsOnConnect } from './settingsui.js';
 import { applyLock, checkLicense, licEnabled, maybeResetAfterExpiry } from './subscription.js';
@@ -67,7 +67,8 @@ export async function connect(wantId) {
     if (!device) { device = await findKnownDevice(wantId); known = !!device; }
     if (!device) device = await navigator.bluetooth.requestDevice({
       // Windows husker gjerne gammelt navn for samme MAC (0.4: "Doegngrader")
-      filters: [{ namePrefix: 'DG-' }, { namePrefix: 'Doegngrader' }, { manufacturerData: [{ companyIdentifier: 0xffff }] }],
+      // Navneprefiks holder; firma-ID 0xFFFF er en test-ID som andre enheter også bruker (gjennomgang M14)
+      filters: [{ namePrefix: 'DG-' }, { namePrefix: 'Doegngrader' }],
       optionalServices: [P.UUID.service, 'device_information', P.OTA_SERVICE, P.SET_SERVICE],
     });
     forceChooser = false;
@@ -131,7 +132,7 @@ export async function connect(wantId) {
     if (e.name === 'NotFoundError') connMsg('');          // brukeren lukket lista
     else if (reused || known || e.name === 'NotNear') {
       // neste trykk åpner lista (her er brukerens trykk allerede brukt opp)
-      connMsg(t('err.reconnect', { name: (state.device && state.device.name) || 'måleren', msg: e.message }), true);
+      connMsg(t('err.reconnect', { name: (state.device && state.device.name) || t('lock.thisMeter'), msg: errText(e) }), true);
       state.device = null; forceChooser = true;
     }
     else connMsg(t('err.connect', { msg: e.message }), true);
@@ -212,6 +213,7 @@ export function onDisconnected() {
   // diagnosen gjelder bare mens måleren er tilkoblet
   stopDiagPoll();
   state.diag = null; state.diagAt = null;
+  cancelHistory();          // henting som ble avbrutt, skal ikke sperre neste tilkobling i 60 s (gjennomgang M13)
   renderDebug();
   render();             // instrumentene slukkes (verdiene er nå gamle), knapper som krever tilkobling skjules
   // ny periode krever tilkobling: skjul knappen og lukk spørsmålet

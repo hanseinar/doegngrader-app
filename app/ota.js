@@ -3,7 +3,7 @@
 import * as P from './protocol.js';
 import { BUILD } from './version.js';
 import { readDiag } from './ble.js';
-import { $, connected, fmtWhen, log, state, t } from './core.js';
+import { $, connected, errText, fmtWhen, log, state, t } from './core.js';
 import { renderDebug } from './view.js';
 
 // ---------- byggeinfo ----------
@@ -126,7 +126,7 @@ export async function runOta(source) {
       fw = new Uint8Array(await $('ota-file').files[0].arrayBuffer());
     }
     P.validateFirmware(fw);
-  } catch (e) { st.textContent = t('ota.badFile', { msg: e.message }); st.classList.add('failed'); return; }
+  } catch (e) { st.textContent = t('ota.badFile', { msg: errText(e) }); st.classList.add('failed'); return; }
 
   if (state.chars.diag) {
     await readDiag();
@@ -151,7 +151,7 @@ export async function runOta(source) {
     await ch.startNotifications();
     await ch.writeValueWithoutResponse(P.OTA_CMD_START);
     for (let i = 0; i < n; i++) {
-      if (result && result.code !== 0) throw new Error(result.text);
+      if (result && result.code !== 0) throw P.keyedError(result.key, result.text, { code: result.code });
       await ch.writeValueWithoutResponse(P.otaPacket(fw, i));
       if (i % 8 === 7) {
         await ch.readValue();   // flytkontroll: venter til måleren har tatt imot
@@ -165,10 +165,10 @@ export async function runOta(source) {
     st.textContent = t('ota.waiting');
     for (let k = 0; k < 100 && !result && !state.otaDisconnected; k++) await new Promise((r) => setTimeout(r, 100));
     const secs = Math.round((Date.now() - t0) / 1000);
-    if (result && result.code !== 0) throw new Error(result.text);
+    if (result && result.code !== 0) throw P.keyedError(result.key, result.text, { code: result.code });
     st.textContent = result ? t('ota.done', { s: secs }) : t('ota.doneNoReply', { s: secs });
   } catch (e) {
-    st.textContent = t('ota.failed', { msg: e.message });
+    st.textContent = t('ota.failed', { msg: errText(e) });
     bar.classList.add('failed'); st.classList.add('failed');
     log(`OTA feilet: ${e.message}`);
   } finally {

@@ -4,7 +4,8 @@
 // uten lisens viser appen bare demo, men firmwareoppdatering er åpen.
 // Bestilling og forlengelse skjer på e-post (ORDER_EMAIL), ikke i appen.
 // På fra 2026-11-23 (SERVER og PUBKEY satt). Tomme verdier slår lisens av. For test kan
-// localStorage 'dg.licServer' og 'dg.licPubkey' overstyre.
+// localStorage 'dg.licServer' og 'dg.licPubkey' overstyre, men bare på localhost eller med
+// ?demo&demolic (gjennomgang V8), ellers kunne lisenssjekken omgås uten å endre koden.
 // Svaret er signert med Ed25519 og lagres per måler. Uten nett gjelder lagret svar
 // til den første av: prøveperiodens slutt eller abonnementets siste dag, og exp.
 
@@ -12,12 +13,18 @@ export const SERVER = 'https://admin.modne.no';          // admin/ (lisens-API)
 export const PUBKEY = 'bBamFqNVzzlK_R5MTa9whwL8RYDSG3jJL_zl4z8V0F8';  // fra /api/v1/pubkey (base64url, 32 byte)
 export const ORDER_EMAIL = 'hans.einar.steinsland@gmail.com';   // bestilling og forlengelse
 
+const LOC = typeof location !== 'undefined' ? location : null;
+const PARAMS = LOC ? new URLSearchParams(LOC.search) : new URLSearchParams();
+const TEST_OVERRIDE = !LOC || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(LOC.hostname) || (PARAMS.has('demo') && PARAMS.has('demolic'));
+// Demo lagrer under eget prefiks, som store i core.js (gjennomgang M7)
+const PFX = PARAMS.has('demo') ? 'dgdemo.' : 'dg.';
+
 function ls(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* privat modus */ } }
 
 export function config() {
-  const server = (ls('dg.licServer') || SERVER).replace(/\/+$/, '');
-  const pubkey = ls('dg.licPubkey') || PUBKEY;
+  const server = ((TEST_OVERRIDE && ls('dg.licServer')) || SERVER).replace(/\/+$/, '');
+  const pubkey = (TEST_OVERRIDE && ls('dg.licPubkey')) || PUBKEY;
   return server ? { server, pubkey } : null;
 }
 
@@ -73,16 +80,16 @@ export function orderMail(subject, body) {
 export function stored(serial) {
   if (!serial) return null;
   try {
-    const doc = JSON.parse(ls(`dg.lic.${serial}`) || 'null');
+    const doc = JSON.parse(ls(`${PFX}lic.${serial}`) || 'null');
     return doc && doc.serial === serial ? doc : null;
   } catch (e) { return null; }
 }
 
 // Har måleren hatt tilgang på denne telefonen? Brukes til tilbakestilling ved utløp.
-export function hadAccess(serial) { return ls(`dg.licHad.${serial}`) === '1'; }
-export function markAccess(serial) { lsSet(`dg.licHad.${serial}`, '1'); lsSet(`dg.licReset.${serial}`, ''); }
-export function resetDone(serial) { return ls(`dg.licReset.${serial}`) === '1'; }
-export function markReset(serial) { lsSet(`dg.licReset.${serial}`, '1'); }
+export function hadAccess(serial) { return ls(`${PFX}licHad.${serial}`) === '1'; }
+export function markAccess(serial) { lsSet(`${PFX}licHad.${serial}`, '1'); lsSet(`${PFX}licReset.${serial}`, ''); }
+export function resetDone(serial) { return ls(`${PFX}licReset.${serial}`) === '1'; }
+export function markReset(serial) { lsSet(`${PFX}licReset.${serial}`, '1'); }
 
 export function expired(doc, now = new Date()) {
   return !doc || !doc.exp || new Date(doc.exp) < now;
@@ -94,7 +101,7 @@ export async function load(serial, fw = '', fetchFn = fetch) {
   if (typeof fw === 'function') { fetchFn = fw; fw = ''; }
   const cfg = config();
   if (!cfg || !serial) return null;
-  const key = `dg.lic.${serial}`;
+  const key = `${PFX}lic.${serial}`;
   let doc = null, offline = false;
   try {
     const q = fw ? `?fw=${encodeURIComponent(fw)}` : '';

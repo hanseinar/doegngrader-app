@@ -2,7 +2,7 @@
 // Del av appen (app.js). Delt ut fra app.js 2026-11-22, funksjonene er uendret.
 import * as P from './protocol.js';
 import { gattQ } from './ble.js';
-import { $, devInfo, connected, log, saveSettings, settings, state, t } from './core.js';
+import { $, devInfo, connected, errText, log, saveSettings, settings, state, t } from './core.js';
 import { renderFcSettings } from './forecast.js';
 import { buildGauges, render } from './view.js';
 
@@ -108,7 +108,8 @@ export function setTarget(id, v) {
 export async function writeMeterSettings() {
   if (state.locked) return;                // uten lisens skriver appen ingen innstillinger
   if (!connected()) {
-    settings.pendingSync = true;
+    // Venter bare for måleren som sist var tilkoblet, aldri for en annen måler (gjennomgang V3)
+    settings.pendingSync = state.devId || false;
     saveSettings();
     state.setState = 'pending';
     renderSync();
@@ -125,17 +126,17 @@ export async function writeMeterSettings() {
       return P.parseSettings(await state.chars.set.readValue());
     });
     if (got.use !== want.use || got.targetDg !== want.targetDg || got.targetDays !== want.targetDays) {
-      throw new Error('måleren svarte med andre verdier');
+      throw P.keyedError('set.other', 'måleren svarte med andre verdier');
     }
-    if (got.restBy !== want.restBy) throw new Error('måleren kan ikke telle døgngrader i restaurant, oppdater til 0.5.6');
-    if (got.smiley !== want.smiley) throw new Error(`smilefjes krever firmware ${SMILEY_FW}`);
+    if (got.restBy !== want.restBy) throw P.keyedError('set.restBy', 'måleren kan ikke telle døgngrader i restaurant, oppdater til 0.5.6');
+    if (got.smiley !== want.smiley) throw P.keyedError('set.smiley', `smilefjes krever firmware ${SMILEY_FW}`, { fw: SMILEY_FW });
     settings.pendingSync = false;
     saveSettings();
     state.setState = 'synced';
     log(`Innstillinger lagret i måleren: ${want.use}, ${want.targetDg} dg, ${want.targetDays} dager, smilefjes ${want.smiley ? 'på' : 'av'}`);
   } catch (e) {
     state.setState = 'failed';
-    state.setError = e.message;
+    state.setError = errText(e);
     log(`Innstillinger feilet: ${e.message}`);
   }
   renderSync();
@@ -145,7 +146,12 @@ export async function writeMeterSettings() {
 // Ved tilkobling: endringer gjort uten tilkobling skrives, ellers gjelder måleren.
 export async function syncSettingsOnConnect() {
   if (!state.chars.set) { state.setState = 'old'; return; }
-  if (settings.pendingSync) return writeMeterSettings();
+  if (settings.pendingSync && settings.pendingSync === state.devId) return writeMeterSettings();
+  if (settings.pendingSync) {             // endringen gjaldt en annen måler: forkastes, denne målerens verdier gjelder
+    log(`Ventende innstillinger for DG-${settings.pendingSync} forkastet (tilkoblet DG-${state.devId})`);
+    settings.pendingSync = false;
+    saveSettings();
+  }
   try {
     const m = await gattQ(async () => P.parseSettings(await state.chars.set.readValue()));
     const useChanged = m.use !== settings.use;
@@ -156,7 +162,7 @@ export async function syncSettingsOnConnect() {
     log(`Innstillinger fra måleren: ${m.use}, ${m.targetDg} dg, ${m.targetDays} dager, smilefjes ${m.smiley ? 'på' : 'av'}`);
   } catch (e) {
     state.setState = 'failed';
-    state.setError = e.message;
+    state.setError = errText(e);
   }
   renderSync();
 }

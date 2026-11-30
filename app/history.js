@@ -8,6 +8,9 @@ import { syncSettingsOnConnect } from './settingsui.js';
 import { render } from './view.js';
 import { fetchAllHistory, pushAfterHistory, syncOn } from './sync.js';
 
+let histGen = 0;
+export function cancelHistory() { histGen++; state.histBusy = false; }
+
 export function histMsg(text) { $('hist-note').textContent = text; $('hist-status').textContent = text; }
 
 export async function fetchHistory() {
@@ -15,6 +18,7 @@ export async function fetchHistory() {
   if (state.demo) return demoHistory();
   if (state.histBusy || !connected()) return;
   state.histBusy = true;
+  const gen = ++histGen;          // en avbrutt henting (frakobling) skal ikke frigjøre en ny (gjennomgang M13)
   try {
     const info = await gattQ(async () => P.parseHistInfo(await state.chars.histInfo.readValue()));
     const readAt = Date.now();
@@ -49,7 +53,7 @@ export async function fetchHistory() {
     log(`Historikk feilet: ${e.message}`);
     histMsg(t('hist.failed', { msg: e.message }));
   } finally {
-    state.histBusy = false;
+    if (gen === histGen) state.histBusy = false;
   }
 }
 

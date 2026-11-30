@@ -65,7 +65,7 @@ export async function checkLicense() {
   const serial = state.serial;
   let res = null;
   if (serial) {
-    const fetchT = (u, o) => withTimeout(fetch(u, o), LIC_FETCH_MS, 'tidsavbrudd');
+    const fetchT = (u, o) => withTimeout(fetch(u, o), LIC_FETCH_MS, t('err.timeout'));
     try { res = await LIC.load(serial, state.fw || '', fetchT); } catch (e) { res = null; }
     if (serial !== state.serial) return;    // byttet måler i mellomtiden
   }
@@ -98,10 +98,11 @@ export function renderLicense() {
 export async function maybeResetAfterExpiry() {
   if (!state.locked || !state.serial || !state.chars.set) return;
   if (LIC.resetDone(state.serial)) return;
-  const st = state.lic && state.lic.doc ? state.lic.doc.status : null;
-  // tilgangen er ute: denne telefonen har hatt tilgang, eller serveren sier utløpt
-  // (gjelder da også en telefon som aldri har hatt tilgang til måleren)
-  if (!LIC.hadAccess(state.serial) && st !== 'utlopt') return;
+  // Bare når et svar hentet fra serveren nå sier utløpt (gjennomgang V6). Uten kontakt med
+  // serveren (lagret svar for gammelt, ingen nett, server nede) låses appen, men måleren
+  // tilbakestilles ikke: en betalende kunde skal ikke miste innstillingene sine.
+  const fresh = state.lic && state.lic.doc && !state.lic.offline;
+  if (!fresh || state.lic.doc.status !== 'utlopt') return;
   $('reset-text').textContent = t('reset.text', { dg: `DG-${state.devId}` });
   const dlg = $('expired-reset');
   const use = await new Promise((resolve) => {

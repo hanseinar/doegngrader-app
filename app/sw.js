@@ -1,5 +1,5 @@
 // sw.js - gjør siden tilgjengelig uten nett (kjølerom og låve har ofte dårlig dekning)
-const CACHE = 'dg-v51';
+const CACHE = 'dg-v52';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'view.js', 'settingsui.js', 'ble.js', 'history.js', 'forecast.js', 'subscription.js', 'ota.js', 'demo.js', 'protocol.js', 'logic.js', 'i18n.js', 'ameter.js', 'vendor/beacio-2.2.0.js', 'license.js', 'order.js', 'sync.js', 'version.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -26,8 +26,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(req)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        // bare vellykkede svar i bufferen, ellers kan en feilside bli det som vises uten nett (gjennomgang M6)
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
         return res;
       })
       .catch(() => caches.match(e.request, { ignoreSearch: true }))
