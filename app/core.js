@@ -6,10 +6,18 @@ export const HIST_TIMEOUT_MS = 60000;
 export const $ = (id) => document.getElementById(id);
 
 // ---------- lagring i nettleseren ----------
+// Demo (?demo) lagrer under eget prefiks, så demomåleren (DG-DE40) og demoinnstillinger
+// aldri havner i «Dine målere» eller i de ekte innstillingene.
+const PFX = new URLSearchParams(location.search).has('demo') ? 'dgdemo.' : 'dg.';
 export const store = {
-  get(k, d) { try { const v = localStorage.getItem('dg.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('dg.' + k, JSON.stringify(v)); } catch (e) { /* privat modus o.l. */ } },
+  get(k, d) { try { const v = localStorage.getItem(PFX + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(PFX + k, JSON.stringify(v)); } catch (e) { /* privat modus o.l. */ } },
 };
+// Rydd bort demomåleren fra før dette (lagret under dg.dev.DE40 med demoens serienummer)
+if (PFX === 'dg.') {
+  try { const d = JSON.parse(localStorage.getItem('dg.dev.DE40') || 'null'); if (d && (!d.serial || d.serial === 'A4C1389DDE40')) localStorage.removeItem('dg.dev.DE40');
+    if (localStorage.getItem('dg.lastDevId') === '"DE40"') localStorage.removeItem('dg.lastDevId'); } catch (e) { /* ingen lagring */ }
+}
 
 export const settings = Object.assign(
   { use: 'vilt', lang: null, targetVilt: 40, targetDays: 28, restBy: 'days', smiley: false, pendingSync: false,
