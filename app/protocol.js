@@ -1,4 +1,4 @@
-// protocol.js - tolking av data fra døgngrader-måleren (firmware 0.5.0 til 0.6.5)
+// protocol.js - tolking av data fra døgngrader-måleren (firmware 0.5.0 til 0.6.7)
 // Formatene er beskrevet i docs/spesifikasjon-v1.md og firmware/src/{advdata,gatt,hist}.h.
 // Ingen avhengigheter til nettleser, testes med node (app/tests).
 

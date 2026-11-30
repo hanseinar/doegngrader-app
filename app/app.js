@@ -76,13 +76,17 @@ function init() {
   $('btn-csv').addEventListener('click', downloadCsv);
   $('btn-ota').addEventListener('click', () => runOta('file'));
   $('btn-ota-open').addEventListener('click', async () => {
+    let failed = false;
     try {
       await writeCmd(P.CMD_OTA_OPEN);
       await new Promise((r) => setTimeout(r, 400));   // måleren utfører kommandoen i neste runde
       await readDiag();
-      log('Oppdateringsvinduet åpnet fra appen');
+      // Bare «åpnet» når måleren selv sier at vinduet er åpent (gjennomgang V1: før 0.6.7 åpnet det seg ikke etter 45 døgn)
+      if (state.diag && state.diag.otaMinutesLeft) log('Oppdateringsvinduet åpnet fra appen');
+      else { log('Oppdateringsvinduet åpnet seg ikke'); failed = true; }
     } catch (e) { log(`Åpne vindu feilet: ${e.message}`); }
     updateOtaButton();
+    if (failed) $('ota-win').textContent = t('ota.openFailed');
     renderDebug();
   });
   $('btn-ota-latest').addEventListener('click', () => runOta('latest'));
