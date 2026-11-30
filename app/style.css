@@ -115,6 +115,11 @@ section { margin-top: 1.4rem; }
 .track-fill { height: 100%; width: 0; background: var(--wine, var(--accent)); transition: width .4s; }
 .track-fill.done { background: var(--ok); }
 .note { margin: .8rem 0 0; font-size: 1.1rem; max-width: 40rem; }
+.start { display: flex; gap: .7rem; flex-wrap: wrap; align-items: center; margin: 1rem 0 0; }
+.start[hidden] { display: none; }
+.start .btn { min-height: var(--touch); border-color: var(--accent); color: var(--accent); font-weight: 600; letter-spacing: .02em; }
+.demoline { margin: .8rem 0 0; color: var(--muted); font-size: .95rem; }
+.demoline a { color: var(--accent); }
 
 /* ---------- tre instrumenter ----------
  * .on: opplyst (tilkoblet). .off: slukket og mørkere, verdiene er gamle. */

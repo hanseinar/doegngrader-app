@@ -121,6 +121,8 @@ export function render() {
 
   if (settings.use === 'restaurant') renderRestaurant(s, per); else renderVilt(s, per, avg24);
   $('front-note').hidden = !!s;
+  $('start').hidden = !!s || state.demo;
+  $('demo-line').hidden = !state.demo;
 
   // råd
   const adv = s ? L.advise({

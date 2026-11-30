@@ -33,6 +33,8 @@ function init() {
   const btReady = () => (typeof Bluetooth !== 'undefined' && navigator.bluetooth instanceof Bluetooth) || navigator.beacio?.__beacio === true;
   if (!state.demo && !btReady()) {
     $('nosupport').hidden = false;
+    $('start-connect').hidden = true;      // uten Bluetooth: bare demo-knappen
+    window.addEventListener('beacio:extension:ready', () => { if (btReady()) $('start-connect').hidden = false; }, { once: true });
     window.addEventListener('beacio:extension:ready', () => { if (btReady()) $('nosupport').hidden = true; }, { once: true });
   }
 
@@ -41,6 +43,7 @@ function init() {
     if (connected()) toggleConnPop();
     else connect();
   });
+  $('start-connect').addEventListener('click', () => connect());
   $('btn-disconnect').addEventListener('click', () => { if (state.device) state.device.gatt.disconnect(); toggleConnPop(false); });
   $('dev-name').addEventListener('input', (e) => { setDevInfo({ name: e.target.value.trim() }); pushName(e.target.value.trim()); render(); });
   document.addEventListener('click', (e) => { if (!$('conn-pop').hidden && !$('conn-pop').contains(e.target)) toggleConnPop(false); });

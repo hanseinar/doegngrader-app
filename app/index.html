@@ -72,6 +72,12 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'Mac
     <div class="track" aria-hidden="true"><div class="track-fill" id="goal-fill"></div></div>
 
     <p class="note" id="front-note" data-t="hero.connectFirst">Koble til måleren for å lese av.</p>
+    <!-- Ikke tilkoblet og ikke demo: tydelig vei til demo for den som kommer fra QR-koden uten måler -->
+    <div class="start" id="start" hidden>
+      <button type="button" class="primary" id="start-connect" data-t="start.connect">Koble til måleren</button>
+      <a class="btn" href="?demo" id="start-demo" data-t="start.demo">Prøv demo</a>
+    </div>
+    <p class="demoline" id="demo-line" hidden><span data-t="demo.on">Demo med simulerte verdier.</span> <a href="./" data-t="demo.exit">Avslutt demo</a></p>
     <p class="warnline" id="hero-warn" hidden></p>
     <p class="licline" id="lic-line" hidden></p>
   </section>
