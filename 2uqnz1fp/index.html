@@ -8,9 +8,7 @@
 <meta name="theme-color" content="#121110">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../app/icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <style>
 /* Modne landingsside. Farger og skrift som appen: kull, messing, varmhvit,
    Source Serif 4 for overskrifter og Inter for brødtekst. Filmen øverst i full bredde,
@@ -150,7 +148,7 @@ footer{padding:28px max(5vw,18px);color:var(--dim);font-size:14px;border-top:1px
 </div></nav>
 
 <section class="film" id="top" aria-label="Film om Modne">
- <video id="vid" autoplay muted playsinline preload="auto" poster="../film/plakat.jpg">
+ <video id="vid" muted playsinline preload="none" poster="../film/plakat.jpg">
   <source src="../film/modne.mp4" type="video/mp4">
  </video>
  <div class="vfail"><div>MODNE</div></div>
@@ -249,7 +247,7 @@ footer{padding:28px max(5vw,18px);color:var(--dim);font-size:14px;border-top:1px
   <div><b>Alle målerne samlet</b><span>Hver måler har sin egen kode, for eksempel 4AF2. Appen viser status for alle målerne du har koblet til.</span></div>
   <div><b>Råd og lærebok</b><span>Tips om modning og mørning, for vilt og restaurant, på norsk og engelsk.</span></div>
   <div><b>Oppdateringer</b><span>Ny programvare til måleren installeres fra appen, over Bluetooth.</span></div>
-  <div><b>Home Assistant</b><span>Måleren sender målingene i BTHome-formatet, som Home Assistant leser direkte.</span></div>
+  <div><b>Home Assistant (kommer)</b><span>Måleren skal kunne sende målingene til Home Assistant. Ikke klart ennå.</span></div>
  </div>
 </div></section>
 
@@ -302,19 +300,21 @@ footer{padding:28px max(5vw,18px);color:var(--dim);font-size:14px;border-top:1px
 
  <div class="pcards">
   <div><span class="pl">Måler</span><b>490 kr</b><span>inkl. frakt. Batteri følger med.</span></div>
-  <div><span class="pl">Appen</span><b>199 kr/år</b><span>per måler. Graf, fuktighet, anslag med værvarsel og historikk.</span></div>
+  <div><span class="pl">Abonnement på appen</span><b>199 kr/år</b><span>per måler. Graf, fuktighet, anslag med værvarsel og historikk.</span></div>
   <div><span class="pl">Prøv før du bestemmer deg</span><b>5 dager gratis</b><span>med appen for hver ny måler. Måleren virker alltid uten app.</span></div>
  </div>
 
  <div class="cta center"><a class="btn" href="bestill/">Bestill</a><a class="btn ghost" href="../app/?demo">Prøv demo av appen</a></div>
+ <p class="docs center">14 dagers angrerett på måler og abonnement. <a href="vilkar/">Salgsvilkår</a></p>
  <p class="docs center"><a href="../app/manual/">Bruksanvisning</a> · <a href="../app/manual/doegngrader-bruksanvisning.pdf">PDF</a></p>
 </div></section>
 
-<footer>© 2026 Hans Einar Steinsland · Org.nr. 982 820 073 · <a href="../app/manual/">Bruksanvisning</a> · <a href="../app/?demo">Demo</a></footer>
+<footer>© 2026 Hans Einar Steinsland · Org.nr. 982 820 073 · <a href="../app/manual/">Bruksanvisning</a> · <a href="../app/?demo">Demo</a> · <a href="vilkar/">Vilkår</a> · <a href="personvern/">Personvern</a></footer>
 
 <script>
 {
-// film: starter uten lyd (nettlesere tillater ikke autostart med lyd)
+// film: starter av seg selv uten lyd bare på stor skjerm uten datasparing. På mobil og med
+// datasparing vises plakaten til man trykker (filmen er ca. 7 MB).
 const v=document.getElementById('vid'),film=v.closest('.film');
 const bP=document.getElementById('bPlay'),bS=document.getElementById('bSound');
 const iP=document.getElementById('iPlay'),tP=document.getElementById('tPlay'),tS=document.getElementById('tSound'),iS=document.getElementById('iSound');
@@ -331,6 +331,8 @@ v.querySelector('source').addEventListener('error',fail);v.addEventListener('err
 // pause når filmen er rullet ut av syne
 const io=new IntersectionObserver(es=>{for(const e of es)if(!e.isIntersecting&&!v.paused)v.pause()},{threshold:.15});io.observe(v);
 ui();
+const big=matchMedia('(min-width:860px)').matches,save=navigator.connection&&navigator.connection.saveData;
+if(big&&!save){v.preload='auto';v.play().catch(()=>{})}
 
 
 // kalkulator
