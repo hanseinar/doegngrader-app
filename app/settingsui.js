@@ -27,6 +27,7 @@ export function renderSync() {
   el.textContent = {
     saving: t('settings.saving'),
     pending: t('settings.pending'),
+    first: t('settings.first'),
     old: t('settings.old'),
     failed: t('settings.failed', { msg: state.setError }),
   }[state.setState] || '';
@@ -56,7 +57,7 @@ export function openSettings() {
 // Leses jevnlig mens tilkoblet: modus kan være byttet med binderset (0.6.4).
 // Ikke mens en endring fra appen venter på å bli skrevet.
 export async function pollSettings() {
-  if (!state.chars.set || settings.pendingSync || syncTimer || state.setState === 'saving') return;
+  if (!state.chars.set || settings.pending[state.devId] || syncTimer || state.setState === 'saving') return;
   const m = await gattQ(async () => P.parseSettings(await state.chars.set.readValue()));
   if (syncTimer || state.setState === 'saving') return;          // brukeren endret noe i mellomtiden
   const smiley = smileySupported() ? m.smiley : settings.smiley;
@@ -105,13 +106,17 @@ export function setTarget(id, v) {
   settingChanged();
 }
 
+// Verdiene som ligger i måleren (resten av settings gjelder bare appen)
+const meterValues = () => ({ use: settings.use, targetVilt: settings.targetVilt, targetDays: settings.targetDays,
+  restBy: settings.restBy, smiley: settings.smiley });
+
 export async function writeMeterSettings() {
   if (state.locked) return;                // uten lisens skriver appen ingen innstillinger
   if (!connected()) {
-    // Venter bare for måleren som sist var tilkoblet, aldri for en annen måler (gjennomgang V3)
-    settings.pendingSync = state.devId || false;
-    saveSettings();
-    state.setState = 'pending';
+    // Venter bare for måleren innstillingene kom fra, aldri for en annen måler (gjennomgang V3 og NV4).
+    // Er ingen måler lest ennå, sier dialogen at måleren må kobles til først.
+    if (settings.meter) { settings.pending[settings.meter] = meterValues(); saveSettings(); }
+    state.setState = settings.meter ? 'pending' : 'first';
     renderSync();
     return;
   }
@@ -130,7 +135,8 @@ export async function writeMeterSettings() {
     }
     if (got.restBy !== want.restBy) throw P.keyedError('set.restBy', 'måleren kan ikke telle døgngrader i restaurant, oppdater til 0.5.6');
     if (got.smiley !== want.smiley) throw P.keyedError('set.smiley', `smilefjes krever firmware ${SMILEY_FW}`, { fw: SMILEY_FW });
-    settings.pendingSync = false;
+    settings.meter = state.devId;
+    delete settings.pending[state.devId];
     saveSettings();
     state.setState = 'synced';
     log(`Innstillinger lagret i måleren: ${want.use}, ${want.targetDg} dg, ${want.targetDays} dager, smilefjes ${want.smiley ? 'på' : 'av'}`);
@@ -146,16 +152,16 @@ export async function writeMeterSettings() {
 // Ved tilkobling: endringer gjort uten tilkobling skrives, ellers gjelder måleren.
 export async function syncSettingsOnConnect() {
   if (!state.chars.set) { state.setState = 'old'; return; }
-  if (settings.pendingSync && settings.pendingSync === state.devId) return writeMeterSettings();
-  if (settings.pendingSync) {             // endringen gjaldt en annen måler: forkastes, denne målerens verdier gjelder
-    log(`Ventende innstillinger for DG-${settings.pendingSync} forkastet (tilkoblet DG-${state.devId})`);
-    settings.pendingSync = false;
-    saveSettings();
+  const waiting = settings.pending[state.devId];
+  if (waiting) {
+    Object.assign(settings, waiting);
+    applyUse();
+    return writeMeterSettings();
   }
   try {
     const m = await gattQ(async () => P.parseSettings(await state.chars.set.readValue()));
     const useChanged = m.use !== settings.use;
-    Object.assign(settings, { use: m.use, targetVilt: m.targetDg, targetDays: m.targetDays, restBy: m.restBy, smiley: m.smiley });
+    Object.assign(settings, { use: m.use, targetVilt: m.targetDg, targetDays: m.targetDays, restBy: m.restBy, smiley: m.smiley, meter: state.devId });
     saveSettings();
     if (useChanged) applyUse();
     state.setState = 'synced';

@@ -1,9 +1,10 @@
 // ota.js - firmwareoppdatering (OTA) og versjon av appen
 // Del av appen (app.js). Delt ut fra app.js 2026-11-22, funksjonene er uendret.
 import * as P from './protocol.js';
+import * as L from './logic.js';
 import { BUILD } from './version.js';
 import { readDiag } from './ble.js';
-import { $, connected, errText, fmtWhen, log, state, t } from './core.js';
+import { $, connected, errText, fmt, fmtWhen, log, state, t } from './core.js';
 import { renderDebug } from './view.js';
 
 // ---------- byggeinfo ----------
@@ -114,6 +115,12 @@ export async function runOta(source) {
   const st = $('ota-status'), bar = $('ota-progress');
   let fw;
   st.classList.remove('failed');
+  const mv = state.status ? state.status.vbatMv : 0;
+  if (mv && mv < L.OTA_MIN_MV) {
+    st.textContent = t('ota.lowBattery', { v: fmt(mv / 1000, 2) });
+    st.classList.add('failed');
+    return;
+  }
   try {
     if (source === 'latest') {
       // Hent latest.json på nytt rett før nedlasting. Siden kan ha vært åpen

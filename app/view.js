@@ -105,6 +105,8 @@ export function render() {
   const info = devInfo();
   $('who').hidden = !state.devId;
   $('who-name').textContent = info.name || (state.device ? state.device.name : '');
+  // «Bytt måler» når måleren er koblet fra (gjennomgang NV3)
+  $('btn-switch').hidden = !s || connected() || state.demo;
   $('who-id').textContent = info.name && state.devId ? state.devId : '';
 
   // målinger (tallene under instrumentene)
@@ -210,7 +212,8 @@ export function renderRestaurant(s, per) {
   const target = settings.targetDays;
 
   // Hovedtallet følger valget (dager eller døgngrader), det andre står under.
-  const day = per.hours !== null ? Math.floor(per.hours / 24) + 1 : null;
+  // Samme tall som displayet: hele dager med én desimal (gjennomgang NM4)
+  const day = per.hours !== null ? fmt(Math.floor(per.hours / 24 * 10) / 10) : null;
   const started = per.start !== null ? t('hero.restStart', { when: fmtDay(new Date(per.start)) }) : '';
   let big = '–', unit = '', sub = '', fill = 0, note = s ? '' : t('hero.connectFirst');
   if (s) {
@@ -223,7 +226,8 @@ export function renderRestaurant(s, per) {
       fill = Math.min(1, s.dg / tg);
       note = s.dg >= tg ? t('hero.done', { target: tg }) : started;
     } else if (day !== null) {
-      big = t('hero.dayOf', { day, target });
+      big = day;
+      unit = t('hero.dayOf', { target });
       sub = t('hero.restSubDg', { dg });
       fill = Math.min(1, per.hours / 24 / target);
       note = per.hours / 24 >= target ? t('hero.restDone', { target }) : started;

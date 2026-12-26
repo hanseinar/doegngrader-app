@@ -114,7 +114,8 @@ export async function maybeResetAfterExpiry() {
   try {
     await gattQ(() => state.chars.set.writeValueWithResponse(P.buildSettings(want)));
     LIC.markReset(state.serial);
-    Object.assign(settings, { use, targetVilt: 40, targetDays: 28, restBy: 'days', smiley: false, pendingSync: false });
+    Object.assign(settings, { use, targetVilt: 40, targetDays: 28, restBy: 'days', smiley: false, meter: state.devId });
+    delete settings.pending[state.devId];
     saveSettings();
     applyUse();
     log(`Tilbakestilt etter utløp: ${use}, fabrikkmål, smilefjes av`);

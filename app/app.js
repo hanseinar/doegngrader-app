@@ -14,7 +14,7 @@
 //   ameter.js    analogt instrument (fra webrig-vhf)
 // Innstillinger og navn på målere lagres i nettleseren (localStorage).
 import * as P from './protocol.js';
-import { askNewPeriod, connect, doNewPeriod, readDiag, writeCmd } from './ble.js';
+import { askNewPeriod, connect, doNewPeriod, readDiag, switchMeter, writeCmd } from './ble.js';
 import { $, connected, locale, log, saveSettings, setDevInfo, settings, state, t } from './core.js';
 import { demoConnect } from './demo.js';
 import { askPosition } from './forecast.js';
@@ -44,6 +44,7 @@ function init() {
     else connect();
   });
   $('start-connect').addEventListener('click', () => connect());
+  $('btn-switch').addEventListener('click', switchMeter);
   $('btn-disconnect').addEventListener('click', () => { if (state.device) state.device.gatt.disconnect(); toggleConnPop(false); });
   $('dev-name').addEventListener('input', (e) => { setDevInfo({ name: e.target.value.trim() }); pushName(e.target.value.trim()); render(); });
   document.addEventListener('click', (e) => { if (!$('conn-pop').hidden && !$('conn-pop').contains(e.target)) toggleConnPop(false); });

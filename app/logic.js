@@ -36,6 +36,10 @@ export function batteryLevel(mv) {
   return 'replace';
 }
 
+// Laveste spenning for firmwareoppdatering. Sletting og skriving i flash kan feile
+// når batteriet er svakt (gjennomgang NV10).
+export const OTA_MIN_MV = 2600;
+
 // ---------- fukt ----------
 // Duggpunkt med Magnus-formelen (b = 17,62, c = 243,12 °C), gyldig ca. -45 til 60 °C.
 export function dewPoint(tC, rh) {

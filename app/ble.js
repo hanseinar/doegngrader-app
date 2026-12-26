@@ -140,6 +140,19 @@ export async function connect(wantId) {
   }
 }
 
+// Tilbake til oversikten for å velge en annen måler (gjennomgang NV3). Neste
+// tilkobling åpner lista over målere i nærheten, også for en måler som er ny for telefonen.
+export function switchMeter() {
+  if (connected()) return;
+  Object.assign(state, { device: null, devId: null, status: null, statusAt: null, statusHex: '', history: [], histInfo: null,
+    histReadAt: null, serial: null, fw: null, model: null, diag: null, lic: null, server: null, setState: 'none' });
+  forceChooser = true;
+  connMsg('');
+  newpMsg('');
+  applyLock();
+  render();
+}
+
 // Melding om tilkobling, synlig øverst på forsiden (ikke bare i loggen)
 export function connMsg(text, failed) {
   const el = $('conn-msg');

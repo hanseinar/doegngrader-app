@@ -16,11 +16,13 @@ const kode = (serial) => serial.slice(-4);
 export const syncOn = () => !!(LIC.config() && state.serial && !state.demo);
 
 // ---------- kø ----------
+// Hver post har egen ID, så bare posten som er kvittert, fjernes (gjennomgang NV5).
+const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 function queue() { return store.get(QKEY, []); }
 function enqueue(serial, path, body, key, upto) {
   let q = queue();
   if (key) q = q.filter((x) => x.key !== `${serial}:${key}`);   // bare siste versjon av navn og notat
-  q.push({ serial, path, body, key: key ? `${serial}:${key}` : null, upto: upto ?? null });
+  q.push({ id: newId(), serial, path, body, key: key ? `${serial}:${key}` : null, upto: upto ?? null });
   store.set(QKEY, q);
   flush();
 }
@@ -37,6 +39,7 @@ export async function flush() {
   const held = [];                                 // svart 402: legges tilbake i køen etterpå
   try {
     let q = queue();
+    if (q.some((x) => !x.id)) { q = q.map((x) => (x.id ? x : { ...x, id: newId() })); store.set(QKEY, q); }   // fra eldre versjon
     while (q.length) {
       const it = q[0], url = base(it.serial);
       if (!url) break;
@@ -46,19 +49,21 @@ export async function flush() {
           body: JSON.stringify({ kode: kode(it.serial), ...it.body }) });
       } catch (e) { break; }                       // uten nett: prøv igjen senere
       if (res.status === 429 || res.status >= 500) break;
+      // Posten kan være erstattet av en nyere mens den var på vei. Da er den ute av køen, og den nye sendes etterpå.
       q = queue();
-      const done = q.shift();
+      const inQueue = q.some((x) => x.id === it.id);
+      q = q.filter((x) => x.id !== it.id);
       if (res.status === 402) {
         // uten tilgang akkurat nå (abonnementet gikk ut mens køen ventet): prøv igjen senere (gjennomgang V4)
         log(`Lagring venter på abonnement (402) ${it.path}`);
-        held.push(done);
+        if (inQueue) held.push(it);
       } else if (res.ok) {
         if (it.upto !== null && it.upto !== undefined) ackHistory(it.serial, it.upto);
       } else log(`Lagring på serveren avvist (${res.status}) ${it.path}`);
       store.set(QKEY, q);
     }
   } finally {
-    if (held.length) store.set(QKEY, queue().concat(held));
+    if (held.length) { const q = queue(); store.set(QKEY, q.concat(held.filter((h) => !h.key || !q.some((x) => x.key === h.key)))); }
     flushing = false;
   }
 }

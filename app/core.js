@@ -21,8 +21,8 @@ if (PFX === 'dg.') {
 
 export const settings = Object.assign(
   { use: 'vilt', lang: null, targetVilt: 40, targetDays: 28, restBy: 'days', smiley: false,
-    pendingSync: false,   // måler-ID (for eksempel '4AF2') med endringer som venter, ellers false (gjennomgang V3)
-   
+    meter: null,          // ID (for eksempel '4AF2') på måleren innstillingene sist ble lest fra eller skrevet til
+    pending: {},          // endringer som venter, per måler-ID (gjennomgang V3 og NV4)
     fcOn: false, fcLat: null, fcLon: null, fcPlace: null },
   store.get('settings', {}),
 );

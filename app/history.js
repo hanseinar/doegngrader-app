@@ -84,7 +84,7 @@ export async function refreshAll() {
   try {
     onStatus(await gattQ(() => state.chars.status.readValue()));
     await readDiag();
-    if (state.chars.set && !settings.pendingSync) await syncSettingsOnConnect();
+    if (state.chars.set && !settings.pending[state.devId]) await syncSettingsOnConnect();
   } catch (e) { log(`Les på nytt: ${e.message}`); }
   fetchHistory();
 }

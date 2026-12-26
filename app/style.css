@@ -309,6 +309,7 @@ dialog.confirm { width: min(26rem, calc(100vw - 2rem)); }
 .per-old li span { color: var(--muted); font-size: .9rem; }
 .per-old li p { margin: .2rem 0 0; font-size: .9rem; white-space: pre-wrap; }
 .linkbtn { background: none; border: 0; padding: .2rem 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.linkbtn.switch { margin-top: .6rem; }
 .licline .linkbtn { font-size: inherit; }
 dialog.order textarea { width: 100%; font: .85rem/1.45 var(--sans); background: var(--bg); color: var(--ink); border: 1px solid var(--edge); border-radius: 8px; padding: .6rem; resize: vertical; }
 dialog.order .order-mail { font-size: 1.05rem; overflow-wrap: anywhere; }

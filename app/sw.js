@@ -1,5 +1,5 @@
 // sw.js - gjør siden tilgjengelig uten nett (kjølerom og låve har ofte dårlig dekning)
-const CACHE = 'dg-v52';
+const CACHE = 'dg-v53';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'view.js', 'settingsui.js', 'ble.js', 'history.js', 'forecast.js', 'subscription.js', 'ota.js', 'demo.js', 'protocol.js', 'logic.js', 'i18n.js', 'ameter.js', 'vendor/beacio-2.2.0.js', 'license.js', 'order.js', 'sync.js', 'version.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -23,13 +23,32 @@ self.addEventListener('fetch', (e) => {
   const req = e.request.mode === 'navigate'
     ? new Request(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
     : new Request(e.request, { cache: 'no-cache' });
-  e.respondWith(
-    fetch(req)
-      .then((res) => {
-        // bare vellykkede svar i bufferen, ellers kan en feilside bli det som vises uten nett (gjennomgang M6)
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
-        return res;
-      })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }))
-  );
+  e.respondWith(answer(e, req));
 });
+
+// Frist for nettet når fila også finnes i bufferen (gjennomgang NV2): med svak dekning
+// eller en server som ikke svarer, åpnes appen fra bufferen i stedet for å bli stående.
+const NAV_WAIT_MS = 4000;    // selve siden
+const FILE_WAIT_MS = 8000;   // filene den består av
+// Sider som ble åpnet fra bufferen. Resten av filene deres hentes også derfra, så en
+// gammel side aldri blandes med nye filer.
+const fromCache = new Set();
+
+async function answer(e, req) {
+  const nav = e.request.mode === 'navigate';
+  const hit = await caches.match(e.request, { ignoreSearch: true });
+  if (hit && !nav && fromCache.has(e.clientId)) return hit;
+  let late = false, timer = 0;
+  const net = fetch(req).then((res) => {
+    // bare vellykkede svar i bufferen, ellers kan en feilside bli det som vises uten nett (gjennomgang M6)
+    if (res.ok && !late) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+    return res;
+  });
+  if (!hit) return net;
+  const wait = new Promise((resolve) => { timer = setTimeout(() => { late = true; resolve(null); }, nav ? NAV_WAIT_MS : FILE_WAIT_MS); });
+  const res = await Promise.race([net.catch(() => null), wait]);
+  clearTimeout(timer);
+  if (res && res.status < 500) return res;
+  if (nav && e.resultingClientId) fromCache.add(e.resultingClientId);
+  return hit;
+}
