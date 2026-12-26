@@ -70,6 +70,23 @@ export function currentPeriod(records, psHour = null) {
   };
 }
 
+// Timene fra og med from til (ikke med) to som ikke finnes i `have` (Map eller Set): [[første, antall], ...]
+export function missingRanges(have, from, to) {
+  const out = [];
+  for (let h = from; h < to; h++) {
+    if (have.has(h)) continue;
+    const last = out[out.length - 1];
+    if (last && last[0] + last[1] === h) last[1]++; else out.push([h, 1]);
+  }
+  return out;
+}
+
+// Postene fram til første hull, når den første skal være time `from`. Stigende timenummer.
+export function untilGap(records, from) {
+  const i = records.findIndex((r, k) => r.hour !== from + k);
+  return i < 0 ? records : records.slice(0, i);
+}
+
 export function dgFromRecords(records) {
   let dg = 0;
   for (const r of records) if (r.tempC !== null && r.tempC > 0) dg += r.tempC / 24;

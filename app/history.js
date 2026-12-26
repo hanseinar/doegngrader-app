@@ -1,6 +1,7 @@
 // history.js - historikk per time: henting, CSV, les på nytt
 // Del av appen (app.js). Delt ut fra app.js 2026-11-22, funksjonene er uendret.
 import * as P from './protocol.js';
+import * as L from './logic.js';
 import { gattQ, onStatus, readDiag } from './ble.js';
 import { $, connected, HIST_TIMEOUT_MS, log, settings, state, t } from './core.js';
 import { demoHistory } from './demo.js';
@@ -13,6 +14,34 @@ export function cancelHistory() { histGen++; state.histBusy = false; }
 
 export function histMsg(text) { $('hist-note').textContent = text; $('hist-status').textContent = text; }
 
+const HIST_ROUNDS = 4;            // første henting og inntil tre forsøk på det som mangler
+
+// Henter n timer fra og med first inn i byHour
+async function fetchRange(first, n, byHour, total) {
+  await new Promise((resolve, reject) => {
+    const ch = state.chars.histData;
+    let left = n;
+    const timer = setTimeout(() => { cleanup(); reject(new Error(`${byHour.size}/${total}`)); }, HIST_TIMEOUT_MS);
+    const onData = (ev) => {
+      const p = P.parseHistPacket(ev.target.value);
+      // Sluttpakken (0 poster) har timenummeret etter den siste. En forsinket sluttpakke fra forrige ønske hoppes over.
+      if (p.done) { if (p.first === first + n) { cleanup(); resolve(); } return; }
+      for (const r of p.records) {
+        if (r.hour >= first && r.hour < first + n && !byHour.has(r.hour)) left--;
+        byHour.set(r.hour, r);
+      }
+      histMsg(t('hist.fetching', { n: byHour.size, total }));
+      // Sluttpakken kan gå tapt. Ferdig når alle er mottatt.
+      if (left <= 0) { cleanup(); resolve(); }
+    };
+    const cleanup = () => { clearTimeout(timer); ch.removeEventListener('characteristicvaluechanged', onData); };
+    ch.addEventListener('characteristicvaluechanged', onData);
+    gattQ(() => ch.startNotifications())
+      .then(() => gattQ(() => state.chars.histCtl.writeValueWithResponse(P.buildHistRequest(first, n))))
+      .catch((e) => { cleanup(); reject(e); });
+  });
+}
+
 export async function fetchHistory() {
   if (state.locked) return;
   if (state.demo) return demoHistory();
@@ -24,28 +53,24 @@ export async function fetchHistory() {
     const readAt = Date.now();
     const count = info.next - info.oldest;
     if (count <= 0) { state.histInfo = info; state.history = []; histMsg(t('hist.empty')); render(); return; }
-    const got = [];
-    await new Promise((resolve, reject) => {
-      const ch = state.chars.histData;
-      const timer = setTimeout(() => { cleanup(); reject(new Error(`${got.length}/${count}`)); }, HIST_TIMEOUT_MS);
-      const onData = (ev) => {
-        const p = P.parseHistPacket(ev.target.value);
-        if (p.done) { cleanup(); resolve(); return; }
-        got.push(...p.records);
-        histMsg(t('hist.fetching', { n: got.length, total: count }));
-        // Sluttpakken (0 poster) kan gå tapt, varsler kvitteres ikke. Ferdig når alle er mottatt.
-        if (got.length >= count) { cleanup(); resolve(); }
-      };
-      const cleanup = () => { clearTimeout(timer); ch.removeEventListener('characteristicvaluechanged', onData); };
-      ch.addEventListener('characteristicvaluechanged', onData);
-      gattQ(() => ch.startNotifications())
-        .then(() => gattQ(() => state.chars.histCtl.writeValueWithResponse(P.buildHistRequest(info.oldest, count))))
-        .catch((e) => { cleanup(); reject(e); });
-    });
+    const byHour = new Map();
+    const alive = () => gen === histGen && connected();
+    // En pakke kan gå tapt (varsler kvitteres ikke). Timene som mangler, hentes på nytt.
+    for (let round = 0; round < HIST_ROUNDS && alive(); round++) {
+      const gaps = L.missingRanges(byHour, info.oldest, info.next);
+      if (!gaps.length) break;
+      if (round) log(`Historikk: ${count - byHour.size} timer mangler, hentes på nytt`);
+      for (const [first, n] of gaps) {
+        if (!alive()) break;
+        await fetchRange(first, n, byHour, count);
+      }
+    }
+    if (gen !== histGen) return;             // frakoblet underveis
+    const got = [...byHour.values()].sort((x, y) => x.hour - y.hour);
     state.histInfo = info;
     state.histReadAt = readAt;
     state.history = got.map((r) => ({ ...r, time: P.hourToTimeMs(r.hour, info, readAt) }));
-    log(`Historikk: ${got.length} poster`);
+    log(`Historikk: ${got.length} av ${count} poster`);
     pushAfterHistory();   // til serveren (sync.js)
     render();
     $('hist-status').textContent = t('hist.got', { n: got.length });

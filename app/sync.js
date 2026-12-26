@@ -4,6 +4,7 @@
 // Nettleseren er bare en buffer: det som står på serveren og i måleren, gjelder.
 import * as LIC from './license.js';
 import * as P from './protocol.js';
+import * as L from './logic.js';
 import { $, devInfo, fmt, fmtDay, log, setDevInfo, settings, state, store, t } from './core.js';
 
 const QKEY = 'sync.q';
@@ -135,7 +136,9 @@ export function pushAfterHistory() {
   let done = devInfo().syncedHour ?? -1;
   // timetelleren i måleren startet på nytt (tømt flash): last opp alt igjen
   if (state.histInfo && state.histInfo.next - 1 < done) done = -1;
-  const rows = state.history.filter((r) => r.hour > done).map((r) => [r.hour, isoHour(r.time),
+  // Ikke forbi et hull: timene etter det sendes når de manglende er hentet, ellers blir hullet stående på serveren
+  const from = Math.max(done + 1, state.histInfo ? state.histInfo.oldest : 0);
+  const rows = L.untilGap(state.history.filter((r) => r.hour > done), from).map((r) => [r.hour, isoHour(r.time),
     r.tempC === null ? null : Math.round(r.tempC * 10), r.rh === null ? null : r.rh, r.flags & 127]);
   // Historikk for denne måleren som ennå ikke er kvittert, erstattes av den nye (som starter ved siste kvittering)
   store.set(QKEY, queue().filter((x) => !(x.serial === serial && x.path === '/historikk')));

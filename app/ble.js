@@ -167,6 +167,7 @@ export function connMsg(text, failed) {
 // uten aktivitet). Når siden er skjult, stopper dette, og måleren kobler fra.
 // gattQ: én GATT-operasjon om gangen fra appen (Chrome avviser samtidige).
 export const DIAG_POLL_MS = 15000;
+const STATUS_POLL_TICKS = 4;        // status leses hvert minutt, se readStatus
 const SETTINGS_POLL_TICKS = 4;      // innstillinger leses hvert minutt (modus kan byttes med binders)
 export let gattLock = Promise.resolve();
 export let diagTimer = null;
@@ -186,6 +187,16 @@ export function readDiag() {
   });
 }
 
+// Statusvarslingen fra måleren er 21 byte og får ikke plass med MTU 23 (høyst 20), så den kommer
+// aldri fram (til og med firmware 0.6.7). Appen leser derfor status selv mens den er tilkoblet.
+export async function readStatus() {
+  const at = state.statusAt, period = state.status ? state.status.period : null;
+  const v = await gattQ(() => state.chars.status.readValue());
+  if (state.statusAt === at) onStatus(v);      // lesingen utløser vanligvis hendelsen som allerede kaller onStatus
+  // ny periode startet på måleren (binders): graf og periodestart må hentes på nytt
+  if (period !== null && state.status.period !== period) fetchHistory();
+}
+
 export function writeCmd(code) {
   return gattQ(() => state.chars.cmd.writeValueWithResponse(new Uint8Array([code])));
 }
@@ -202,7 +213,8 @@ export function startDiagPoll() {
     try {
       await readDiag();
       if (keepaliveSupported()) await writeCmd(P.CMD_KEEPALIVE);
-      if (++tick % SETTINGS_POLL_TICKS === 0 && !state.locked) await pollSettings();
+      if (++tick % STATUS_POLL_TICKS === 0) await readStatus();
+      if (tick % SETTINGS_POLL_TICKS === 0 && !state.locked) await pollSettings();
     } catch (e) { log(`Kontakt: ${e.message}`); return; }
     // prøveperiode eller abonnement kan gå ut mens appen er åpen
     if (licEnabled()) { const before = state.locked; applyLock(); if (!before && state.locked) maybeResetAfterExpiry(); }
